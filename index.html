@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="parchment">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>필로소피 AI 교육 · Philosophy AI</title>
+  <link rel="stylesheet" href="colors_and_type.css">
+  <link rel="stylesheet" href="styles.css">
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* =================== ROUTING =================== */
+const PAGES = [
+  { id: 'home',    kr: '홈',   label: 'Home' },
+  { id: 'method',  kr: '방법론', label: 'Method' },
+  { id: 'courses', kr: '과정',  label: 'Courses' },
+  { id: 'library', kr: '서재',  label: 'Library' },
+  { id: 'about',   kr: '소개',  label: 'About' },
+];
+
+/* =================== ICONS =================== */
+const Icon = ({ name, size = 18 }) => {
+  const s = { width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  const shapes = {
+    sun: <g><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></g>,
+    moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>,
+    plus: <g><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></g>,
+    arrow: <g><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></g>,
+    sparkle: <g><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z" fill="currentColor"/></g>,
+    sliders: <g><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></g>,
+  };
+  return <svg viewBox="0 0 24 24" style={s}>{shapes[name]}</svg>;
+};
+
+/* =================== NAV =================== */
+const NavBar = ({ currentPage, onNav, theme, onThemeToggle }) => (
+  <header className="nav">
+    <div className="nav-inner">
+      <a className="brand" onClick={() => onNav('home')}>
+        <span className="brand-mark">Philosophy <em>AI</em></span>
+        <span className="brand-kr">필로소피 AI 교육</span>
+      </a>
+      <nav className="nav-links">
+        {PAGES.map(p => (
+          <button
+            key={p.id}
+            className={`nav-link${currentPage === p.id ? ' is-active' : ''}`}
+            onClick={() => onNav(p.id)}
+          >
+            <span>{p.kr}</span>
+            <span className="nav-link-kr">{p.label}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="nav-tools">
+        <button className="theme-toggle" onClick={onThemeToggle} aria-label="Toggle theme">
+          <Icon name={theme === 'ink' ? 'sun' : 'moon'} size={16} />
+        </button>
+        <button className="cta" onClick={() => onNav('courses')}>수강 신청</button>
+      </div>
+    </div>
+  </header>
+);
+
+/* =================== TYPING HOOK =================== */
+const ROTATING_QUESTIONS = [
+  '더 좋은 답은, 더 좋은 질문에서 시작됩니다.',
+  'AI의 답 아래에 숨은 가정은 무엇일까요?',
+  '이 답을 어떻게 반박할 수 있을까요?',
+  '질문을 세 번 다시 쓴다면, 어떻게 바뀔까요?',
+  '소크라테스라면 무엇을 되물었을까요?',
+];
+
+const useTypingCycle = (items, { typeSpeed = 42, deleteSpeed = 18, pause = 2200 } = {}) => {
+  const [idx, setIdx] = useState(0);
+  const [text, setText] = useState('');
+  const [phase, setPhase] = useState('typing');
+
+  useEffect(() => {
+    const target = items[idx];
+    let t;
+    if (phase === 'typing') {
+      if (text.length < target.length) {
+        t = setTimeout(() => setText(target.slice(0, text.length + 1)), typeSpeed);
+      } else {
+        t = setTimeout(() => setPhase('deleting'), pause);
+      }
+    } else {
+      if (text.length > 0) {
+        t = setTimeout(() => setText(target.slice(0, text.length - 1)), deleteSpeed);
+      } else {
+        setPhase('typing');
+        setIdx((idx + 1) % items.length);
+      }
+    }
+    return () => clearTimeout(t);
+  }, [text, phase, idx, items, typeSpeed, deleteSpeed, pause]);
+
+  return text;
+};
+
+/* =================== HERO =================== */
+const Hero = ({ onNav }) => {
+  const typed = useTypingCycle(ROTATING_QUESTIONS);
+  const [mouse, setMouse] = useState({ x: 0, y: 0 });
+  const artRef = useRef(null);
+
+  const handleMove = useCallback((e) => {
+    const rect = artRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    setMouse({ x, y });
+  }, []);
+
+  return (
+    <section className="hero container">
+      <div className="hero-grid">
+        <div className="hero-copy reveal" style={{ '--reveal-delay': '60ms' }}>
+          <div className="overline">An AI school for thinkers · 생각하는 사람을 위한 AI 학교</div>
+          <h1 className="hero-display">
+            AI와 함께<br />
+            <em>생각하는 법</em>을<br />
+            배웁니다.
+          </h1>
+
+          <div className="typing-shell" aria-live="polite">
+            <div className="typing-shell-label">
+              <span className="dot" />
+              <span>오늘의 질문</span>
+            </div>
+            <div className="typing-text">
+              {typed}<span className="typing-caret" />
+            </div>
+          </div>
+
+          <p className="hero-lede">
+            답을 주는 기계가 아니라, 함께 생각하는 도구로서의 AI.<br />
+            질문을 다듬는 연습부터, 답을 의심하는 태도까지.
+          </p>
+
+          <div className="hero-actions">
+            <button className="btn btn-primary" onClick={() => onNav('courses')}>과정 살펴보기</button>
+            <button className="btn btn-ghost" onClick={() => onNav('method')}>방법론 읽기 <span className="arrow">→</span></button>
+          </div>
+
+          <div className="hero-meta">
+            <span>12주 과정</span>
+            <span className="sep">·</span>
+            <span>한국어 · English</span>
+            <span className="sep">·</span>
+            <span>사전 지식 불필요</span>
+          </div>
+        </div>
+
+        <div
+          className="hero-art reveal"
+          ref={artRef}
+          style={{ '--reveal-delay': '180ms' }}
+          onMouseMove={handleMove}
+          onMouseLeave={() => setMouse({ x: 0, y: 0 })}
+        >
+          <div
+            className="hero-mascot-card"
+            style={{ transform: `perspective(1000px) rotateY(${mouse.x * 3}deg) rotateX(${-mouse.y * 3}deg)` }}
+          >
+            <img src="assets/mascot-philosopher.png" alt="Philosopher mascot" />
+          </div>
+
+          <div className="hero-sparkle s1" style={{ transform: `translate(${mouse.x * 8}px, ${mouse.y * 8}px)` }}>
+            <Icon name="sparkle" size={32} />
+          </div>
+          <div className="hero-sparkle s2" style={{ transform: `translate(${mouse.x * -6}px, ${mouse.y * -6}px)` }}>
+            <Icon name="sparkle" size={24} />
+          </div>
+
+          <div className="hero-quote" style={{ transform: `rotate(${-1.5 + mouse.x * 1.2}deg) translate(${mouse.x * -6}px, ${mouse.y * -4}px)` }}>
+            <div className="q-mark">"</div>
+            <div className="q-text">The unexamined prompt<br />is not worth sending.</div>
+            <div className="q-attr">— after Socrates</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+/* =================== ORNAMENT =================== */
+const Ornament = () => (
+  <div className="ornament">
+    <svg width="200" height="24" viewBox="0 0 200 24" fill="none">
+      <line x1="0" y1="12" x2="80" y2="12" stroke="currentColor" strokeWidth="1" opacity="0.4" />
+      <line x1="120" y1="12" x2="200" y2="12" stroke="currentColor" strokeWidth="1" opacity="0.4" />
+      <path d="M100 4 L96 18 L100 16 L104 18 Z" fill="currentColor" />
+      <circle cx="100" cy="12" r="1.2" fill="currentColor" opacity="0.6" />
+    </svg>
+  </div>
+);
+
+/* =================== PILLARS =================== */
+const PILLARS = [
+  { num: '01', kr: '가정을 발견하기', title: '답 아래 숨은 전제를 찾아내기', body: '모든 답은 어떤 전제 위에 서 있습니다. 그 전제를 표면으로 끌어올려, 눈으로 볼 수 있게 만드는 연습을 합니다.' },
+  { num: '02', kr: '질문을 다듬기', title: '더 날카로운 물음으로 바꾸기', body: '질문의 모양이 답의 모양을 결정합니다. 하나의 질문을 세 번 다시 쓰는 습관을 들여봅니다.' },
+  { num: '03', kr: '조용히 반박하기', title: 'AI의 답에 정중하게 이의 제기하기', body: 'AI는 늘 옳지 않습니다. "여기서 당신이 틀렸다고 생각합니다"라고 말하고, 그 근거를 스스로 세워보세요.' },
+];
+
+const Pillars = () => (
+  <section className="container pillars section">
+    <Ornament />
+    <div className="section-head">
+      <div className="overline">Three habits · 세 가지 습관</div>
+      <h2 className="section-title">사려 깊게 <em>생각하는</em> 세 가지 태도</h2>
+    </div>
+    <div className="pillar-grid">
+      {PILLARS.map((p, i) => (
+        <article key={p.num} className="pillar reveal" style={{ '--reveal-delay': `${i * 120}ms` }}>
+          <div className="pillar-num">
+            <span>{p.num}</span>
+            <span className="kr">{p.kr}</span>
+          </div>
+          <h3 className="pillar-title">{p.title}</h3>
+          <p className="pillar-body">{p.body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+);
+
+/* =================== COURSES =================== */
+const COURSES = [
+  { id: 'c1', tag: 'Foundations · 기초', title: '숨은 가정을 발견하는 법', desc: 'AI가 내놓는 모든 답에는 감춰진 전제가 있습니다. 그것을 찾아내고 시험하는 8주 기초 과정.', meta: '8주 · 주 1회 · 2시간', featured: true, cats: ['foundations'] },
+  { id: 'c2', tag: 'Reasoning · 추론', title: '더 좋은 프롬프트 쓰기', desc: '모호한 질문을 날카롭게 자르는 실전 워크숍.', meta: '6주 · 1.5시간', cats: ['reasoning'] },
+  { id: 'c3', tag: 'Ethics · 윤리', title: '기계를 언제 믿을 것인가', desc: 'AI가 내 사고에 들어와도 되는 지점과, 들여서는 안 되는 지점을 가려내는 연습.', meta: '10주 · 3시간', cats: ['ethics'] },
+  { id: 'c4', tag: '청소년 · For students', title: '사고력을 기르는 AI 대화법', desc: 'AI와 논쟁하며 스스로 생각하는 힘을 기르는 12주 심화 과정. 중고등학생 대상.', meta: '12주 · 주 2회', cats: ['students'] },
+  { id: 'c5', tag: 'Writing · 글쓰기', title: 'AI와 함께, 그러나 내 목소리로', desc: '편집자로서의 AI. 문장을 다듬되, 생각은 내 것으로 남기는 방법.', meta: '6주 · 2시간', cats: ['reasoning'] },
+  { id: 'c6', tag: 'Socratic · 소크라테스', title: '묻기만 하는 수업', desc: '12회 동안 강사가 단 한 번도 답을 내놓지 않는 실험적 과정.', meta: '12주 · 1시간', cats: ['foundations'] },
+];
+
+const FILTERS = [
+  { id: 'all', kr: '전체' },
+  { id: 'foundations', kr: '기초' },
+  { id: 'reasoning', kr: '추론' },
+  { id: 'ethics', kr: '윤리' },
+  { id: 'students', kr: '청소년' },
+];
+
+const Courses = ({ headless }) => {
+  const [filter, setFilter] = useState('all');
+  const list = filter === 'all' ? COURSES : COURSES.filter(c => c.cats?.includes(filter));
+
+  return (
+    <section className="container courses section" id="courses">
+      {!headless && (
+        <div className="section-head">
+          <div className="overline">Courses · 과정</div>
+          <h2 className="section-title">하나의 질문에서 <em>시작</em>합니다</h2>
+          <p className="section-sub">기초부터 심화까지, 나에게 맞는 속도로 생각하는 연습을 이어갈 수 있습니다.</p>
+        </div>
+      )}
+      <div className="course-filters">
+        {FILTERS.map(f => (
+          <button
+            key={f.id}
+            className={`filter-chip${filter === f.id ? ' is-active' : ''}`}
+            onClick={() => setFilter(f.id)}
+          >{f.kr}</button>
+        ))}
+      </div>
+      <div className="course-grid">
+        {list.map((c, i) => (
+          <article
+            key={c.id}
+            className={`course${c.featured && filter === 'all' ? ' is-featured' : ''} reveal`}
+            style={{ '--reveal-delay': `${i * 70}ms` }}
+          >
+            <div className="course-tag">{c.tag}</div>
+            <h3 className="course-title">{c.title}</h3>
+            <p className="course-desc">{c.desc}</p>
+            <div className="course-foot">
+              <span className="course-meta">{c.meta}</span>
+              <span className="course-arrow">→</span>
+            </div>
+          </article>
+        ))}
+        {list.length === 0 && (
+          <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--fg-subtle)', padding: '40px 0' }}>
+            이 분야에는 아직 과정이 준비되지 않았습니다.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+};
+
+/* =================== STATS =================== */
+const Stats = () => (
+  <section className="container">
+    <div className="stats-row">
+      <div className="stat"><div className="stat-num">2,400<em>+</em></div><div className="stat-label">지금까지 함께한 수강생</div></div>
+      <div className="stat"><div className="stat-num">12<em>주</em></div><div className="stat-label">기본 과정 길이</div></div>
+      <div className="stat"><div className="stat-num">96<em>%</em></div><div className="stat-label">완강 후 만족도</div></div>
+      <div className="stat"><div className="stat-num">18<em>명</em></div><div className="stat-label">현직 철학·기술 강사</div></div>
+    </div>
+  </section>
+);
+
+/* =================== TESTIMONIALS =================== */
+const TESTIMONIALS = [
+  { quote: '답을 얻으려고 왔는데, 더 좋은 질문들을 가지고 나왔습니다. 그리고 이제는 내가 아는 것과 모르는 것을 구분할 수 있어요.', name: '지민', role: '대학생, 서울', course: 'Foundations 1기 · 2026 봄' },
+  { quote: 'AI와 논쟁하는 법을 배웠다는 말이 이상하게 들릴 수 있지만, 정말 그랬습니다. 이제는 첫 답변을 그대로 믿지 않아요.', name: '현수', role: '디자이너, 부산', course: 'Reasoning 2기 · 2026 봄' },
+  { quote: '수업에서 강사님이 한 번도 답을 주지 않았습니다. 처음엔 답답했는데, 나중엔 그게 수업이었다는 걸 알았어요.', name: '서연', role: '고등학생, 대구', course: 'Socratic 1기 · 2026 봄' },
+];
+
+const Testimonial = () => {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setIdx(i => (i + 1) % TESTIMONIALS.length), 6500);
+    return () => clearInterval(t);
+  }, []);
+  const t = TESTIMONIALS[idx];
+  return (
+    <section className="testimonial">
+      <span className="q-mark-big">"</span>
+      <blockquote key={idx} className="reveal">{t.quote}</blockquote>
+      <div className="t-attr-name">{t.name} · {t.role}</div>
+      <div className="t-attr-course">{t.course}</div>
+      <div className="testimonial-dots">
+        {TESTIMONIALS.map((_, i) => (
+          <button key={i} className={`testimonial-dot${i === idx ? ' is-active' : ''}`} onClick={() => setIdx(i)} aria-label={`Testimonial ${i + 1}`} />
+        ))}
+      </div>
+    </section>
+  );
+};
+
+/* =================== FAQ =================== */
+const FAQ_ITEMS = [
+  { q: 'AI에 대한 기술 지식이 없어도 괜찮나요?', a: <><p>네, 괜찮습니다. 이 과정은 <em>도구</em>를 가르치는 수업이 아니라, <em>도구와 함께 생각하는 법</em>을 익히는 수업입니다.</p><p>ChatGPT, Claude, Gemini 같은 서비스를 한 번도 써보지 않은 분들도 첫 주에 자연스럽게 적응하실 수 있도록 설계되어 있습니다.</p></> },
+  { q: '모든 수업은 한국어로 진행되나요?', a: <p>기본은 한국어입니다. 주제에 따라 영어 원문 읽기 자료가 포함되며, 원하시면 영어 트랙으로도 참여할 수 있습니다. 한영 병행 그룹도 매 분기 운영합니다.</p> },
+  { q: '일반적인 AI 강의와 무엇이 다른가요?', a: <><p>대부분의 AI 강의는 <em>프롬프트 기술</em>을 가르칩니다. 우리는 기술보다 <em>태도</em>를 먼저 다룹니다.</p><p>답을 빠르게 받는 법이 아니라, 받은 답을 의심하고 다듬는 법. 그래서 수업의 절반은 AI 없이 진행되기도 합니다.</p></> },
+  { q: '수료증이나 자격증이 나오나요?', a: <p>공식 자격증은 발급하지 않습니다. 대신 각 과정의 마지막 주에, 수강생이 12주 동안 쓴 질문과 생각의 변화를 엮어 <em>작은 책</em>으로 만들어드립니다.</p> },
+  { q: '청소년도 수강할 수 있나요?', a: <p>중1부터 가능한 전용 트랙이 따로 있습니다. 또래 토론과 한 명의 멘토가 붙는 소그룹(6–8명) 형태로 진행됩니다.</p> },
+  { q: '수강료 환불 정책은 어떻게 되나요?', a: <p>첫 2주 내 환불은 전액 가능합니다. 그 이후에는 남은 회차 비율에 따라 부분 환불해 드립니다. 조용히, 최대한 번거롭지 않게.</p> },
+];
+
+const FAQ = () => {
+  const [open, setOpen] = useState(0);
+  return (
+    <section className="container section">
+      <div className="section-head">
+        <div className="overline">FAQ · 자주 묻는 질문</div>
+        <h2 className="section-title">무엇이든 <em>먼저 물어</em> 보세요</h2>
+      </div>
+      <div className="faq-wrap">
+        {FAQ_ITEMS.map((item, i) => (
+          <div key={i} className={`faq-item${open === i ? ' is-open' : ''}`}>
+            <button className="faq-q" onClick={() => setOpen(open === i ? -1 : i)}>
+              <span>{item.q}</span>
+              <span className="faq-icon"><Icon name="plus" size={14} /></span>
+            </button>
+            <div className="faq-a-wrap">
+              <div className="faq-a-inner">
+                <div className="faq-a">{item.a}</div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+/* =================== METHOD PAGE =================== */
+const METHOD_STEPS = [
+  { num: 'I',   title: '멈춰서 질문을 본다',              body: '수업은 답이 아니라 질문에서 시작합니다. 당신이 지금 가지고 있는 질문을, 아직 답하지 않은 채로 함께 들여다봅니다.' },
+  { num: 'II',  title: '전제를 끌어올린다',               body: '모든 질문은 숨은 가정 위에 놓여 있습니다. 그것을 표면으로 끌어올려, 우리가 무엇을 당연하게 여기고 있었는지 밝힙니다.' },
+  { num: 'III', title: '같은 질문을 세 번 다시 쓴다',     body: '하나의 질문을 다른 각도에서 다시 써봅니다. 각 버전이 어떻게 다른 답을 불러오는지를 관찰합니다.' },
+  { num: 'IV',  title: 'AI와 대화한다, 그리고 의심한다', body: 'AI에게 같은 질문을 던져 답을 받습니다. 그 답을 즉시 받아들이지 않고, 어디서 어긋날 수 있는지를 함께 찾습니다.' },
+  { num: 'V',   title: '내 문장으로 정리한다',            body: '수업의 마지막 15분, 우리는 손으로 씁니다. AI가 쓴 것이 아니라 내가 생각한 것이 무엇인지를 한 문단으로 남깁니다.' },
+];
+
+const MethodPage = () => (
+  <div className="page">
+    <div className="container method-intro">
+      <div className="overline">Method · 방법론</div>
+      <h1 className="section-title">답을 주는 수업이 <em>아닙니다</em></h1>
+      <p className="section-sub">우리는 '이런 프롬프트를 쓰세요'라고 가르치지 않습니다. 대신 하나의 습관 — 잠깐 멈추는 습관 — 을 몸에 새기는 데 집중합니다. 수업은 다섯 단계를 순환합니다.</p>
+    </div>
+    <div className="container method-steps">
+      {METHOD_STEPS.map((s, i) => (
+        <div key={i} className="method-step reveal" style={{ '--reveal-delay': `${i * 100}ms` }}>
+          <div className="method-step-num">{s.num}</div>
+          <div>
+            <h3 className="method-step-title">{s.title}</h3>
+            <p className="method-step-body">{s.body}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+/* =================== LIBRARY PAGE =================== */
+const ESSAYS = [
+  { date: '2026.04.12', title: '질문을 잘 하는 사람이 결국 AI를 잘 쓴다', excerpt: '좋은 답을 받고 싶다는 조바심이 좋은 질문의 가장 큰 적입니다. 그 조바심을 가라앉히는 일에 대하여.' },
+  { date: '2026.04.05', title: '소크라테스라면 ChatGPT에게 무엇을 물었을까', excerpt: '플라톤이 남긴 대화편을 다시 읽으며, 소크라테스식 질문의 구조를 AI와의 대화에 옮겨봅니다.' },
+  { date: '2026.03.27', title: '첫 답변을 버리는 연습', excerpt: 'AI의 첫 답변은 대체로 가장 평범한 답입니다. 그것을 버리고 두 번째 답을 받는 법.' },
+  { date: '2026.03.18', title: '모르는 것을 모른다고 말하게 하는 법', excerpt: '환각(hallucination)은 기술적 결함이기 이전에 대화의 문제입니다. 모른다고 인정하게 만드는 물음.' },
+  { date: '2026.03.09', title: '14살의 논쟁 상대', excerpt: '니체를 처음 읽는 중학생이, AI와 밤새 논쟁한 기록. 교사가 개입하지 않았을 때 어떤 일이 벌어졌는가.' },
+  { date: '2026.02.28', title: '우리는 왜 "철학" 교육이라 부르는가', excerpt: 'AI 교육에 "철학"이라는 이름을 붙인 이유. 그것은 과목의 이름이 아니라, 태도의 이름입니다.' },
+];
+
+const LibraryPage = () => (
+  <div className="page">
+    <div className="container method-intro">
+      <div className="overline">Library · 서재</div>
+      <h1 className="section-title">일주일에 한 편, <em>짧은 글</em></h1>
+      <p className="section-sub">수업에서 오간 생각을 글로 옮겨둡니다. 새 글은 매주 일요일 아침에 올라옵니다.</p>
+    </div>
+    <div className="container">
+      <div className="library-grid">
+        {ESSAYS.map((e, i) => (
+          <article key={i} className="essay-card reveal" style={{ '--reveal-delay': `${i * 80}ms` }}>
+            <div className="essay-date">{e.date}</div>
+            <h3 className="essay-title">{e.title}</h3>
+            <p className="essay-excerpt">{e.excerpt}</p>
+            <span className="essay-read">계속 읽기 →</span>
+          </article>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
+/* =================== ABOUT PAGE =================== */
+const TEACHERS = [
+  { initial: 'K', name: '김도윤', role: '대표 · 철학 박사 (서울대)' },
+  { initial: 'L', name: '이민정', role: '수석 강사 · 전 카카오 AI 연구원' },
+  { initial: 'P', name: '박서하', role: '교육과정 디자이너 · 교사 10년' },
+];
+
+const AboutPage = () => (
+  <div className="page">
+    <div className="container about-wrap">
+      <div className="overline">About · 소개</div>
+      <h1 className="about-display">AI는 <em>답</em>을 주고,<br />우리는 <em>질문</em>을 지킵니다.</h1>
+      <div className="about-body">
+        <p className="about-drop">
+          필로소피 AI 교육은 2024년 서울에서 시작된 작은 교실에서 출발했습니다. 당시 우리는 한 가지 불편함에서 움직였습니다 — AI를 '잘 쓰는 법'이라는 이름으로 가르치는 수많은 강의들이, 정작 사람들이 스스로 생각하는 시간을 줄이고 있다는 느낌.
+        </p>
+        <p>그래서 우리는 반대 방향으로 걸어보기로 했습니다. 빠른 답을 얻는 법이 아니라 <em>잠시 멈추는 법</em>을, 프롬프트 기술이 아니라 <em>질문의 태도</em>를, 결론을 받아내는 법이 아니라 <em>결론을 의심하는 법</em>을 가르칩니다.</p>
+        <p>2,400명이 넘는 분들이 우리와 함께 12주를 보냈습니다. 그중 가장 자주 듣는 말은 이것입니다 — <em>"이 수업을 듣고 나서 AI보다 내가 더 느려졌습니다."</em> 우리에게 이보다 좋은 평가는 없습니다.</p>
+      </div>
+      <div className="teacher-grid">
+        {TEACHERS.map((t, i) => (
+          <div key={i} className="teacher reveal" style={{ '--reveal-delay': `${i * 100}ms` }}>
+            <div className="teacher-avatar">{t.initial}</div>
+            <div className="teacher-name">{t.name}</div>
+            <div className="teacher-role">{t.role}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
+/* =================== FOOTER =================== */
+const Footer = ({ onNav }) => {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  return (
+    <footer className="foot">
+      <div className="container">
+        <div className="foot-brand">
+          <span>Philosophy <em>AI</em></span>
+          <span className="foot-kr">필로소피 AI 교육</span>
+        </div>
+        <div className="foot-cols">
+          <div className="foot-col">
+            <div className="foot-head">Learn · 배우기</div>
+            <button onClick={() => onNav('courses')}>과정 전체</button>
+            <button onClick={() => onNav('method')}>방법론</button>
+            <button onClick={() => onNav('library')}>서재</button>
+            <button onClick={() => onNav('courses')}>다음 학기</button>
+          </div>
+          <div className="foot-col">
+            <div className="foot-head">About · 우리</div>
+            <button onClick={() => onNav('about')}>브랜드</button>
+            <button onClick={() => onNav('about')}>강사진</button>
+            <a href="#">에세이</a>
+            <a href="#">문의</a>
+          </div>
+          <div className="foot-col">
+            <div className="foot-head">Contact · 연락</div>
+            <a href="mailto:hello@philosophy-ai.kr">hello@philosophy-ai.kr</a>
+            <a>서울시 종로구 · 04-7</a>
+            <a>평일 10:00–18:00</a>
+          </div>
+          <div className="foot-col">
+            <div className="foot-head">Newsletter · 일요일의 질문</div>
+            <p className="foot-news-note" style={{ marginTop: 0, marginBottom: 12 }}>매주 일요일 아침, 한 편의 질문이 메일로 도착합니다.</p>
+            {sent ? (
+              <p className="foot-news-note" style={{ color: 'var(--aubergine)' }}>구독 신청이 완료되었습니다. 일요일에 뵙겠습니다.</p>
+            ) : (
+              <form className="foot-news-form" onSubmit={e => { e.preventDefault(); if (email) setSent(true); }}>
+                <input className="foot-news-input" type="email" required placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} />
+                <button className="foot-news-btn" type="submit">구독</button>
+              </form>
+            )}
+          </div>
+        </div>
+        <div className="foot-legal">
+          <span>© 2026 필로소피 AI 교육 · Seoul</span>
+          <div className="foot-legal-links">
+            <a href="#">이용약관</a>
+            <a href="#">개인정보</a>
+            <a href="#">Instagram</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+/* =================== TWEAKS PANEL =================== */
+const TweaksPanel = ({ visible, theme, onTheme, motion, onMotion }) => (
+  <div className={`tweaks-panel${visible ? '' : ' tweaks-hidden'}`}>
+    <h4 className="tweaks-title">Tweaks</h4>
+    <div className="tweaks-row">
+      <span className="tweaks-label">테마 · Theme</span>
+      <div className="tweaks-btns">
+        <button className={`tweaks-btn${theme === 'parchment' ? ' is-active' : ''}`} onClick={() => onTheme('parchment')}>Parchment</button>
+        <button className={`tweaks-btn${theme === 'ink' ? ' is-active' : ''}`} onClick={() => onTheme('ink')}>Dark Ink</button>
+      </div>
+    </div>
+    <div className="tweaks-row">
+      <span className="tweaks-label">애니메이션</span>
+      <div className="tweaks-btns">
+        <button className={`tweaks-btn${motion ? ' is-active' : ''}`} onClick={() => onMotion(true)}>On</button>
+        <button className={`tweaks-btn${!motion ? ' is-active' : ''}`} onClick={() => onMotion(false)}>Off</button>
+      </div>
+    </div>
+  </div>
+);
+
+/* =================== HOME PAGE =================== */
+const HomePage = ({ onNav }) => (
+  <div className="page">
+    <Hero onNav={onNav} />
+    <Pillars />
+    <Stats />
+    <Courses />
+    <FAQ />
+    <Testimonial />
+  </div>
+);
+
+/* =================== COURSES PAGE =================== */
+const CoursesPage = () => (
+  <div className="page">
+    <div className="container" style={{ paddingTop: 40 }}>
+      <div className="section-head" style={{ marginTop: 40 }}>
+        <div className="overline">Courses · 과정</div>
+        <h1 className="section-title">하나의 질문에서 <em>시작</em>합니다</h1>
+        <p className="section-sub">기초부터 심화까지, 나에게 맞는 속도로 생각하는 연습을 이어갈 수 있습니다.</p>
+      </div>
+    </div>
+    <Courses headless />
+    <FAQ />
+  </div>
+);
+
+/* =================== ROOT APP =================== */
+const App = () => {
+  const [page, setPage] = useState(() => localStorage.getItem('philo.page') || 'home');
+  const [theme, setTheme] = useState(() => localStorage.getItem('philo.theme') || 'parchment');
+  const [motion, setMotion] = useState(true);
+  const [tweaksOn, setTweaksOn] = useState(false);
+  const [transitionKey, setTransitionKey] = useState(0);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('philo.theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!motion) {
+      const style = document.getElementById('motion-off-style') || document.createElement('style');
+      style.id = 'motion-off-style';
+      style.textContent = `*, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }`;
+      if (!style.parentNode) document.head.appendChild(style);
+    } else {
+      document.getElementById('motion-off-style')?.remove();
+    }
+  }, [motion]);
+
+  const onNav = useCallback((id) => {
+    if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    setPage(id);
+    setTransitionKey(k => k + 1);
+    localStorage.setItem('philo.page', id);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [page]);
+
+  const renderPage = () => {
+    switch (page) {
+      case 'method':  return <MethodPage />;
+      case 'courses': return <CoursesPage />;
+      case 'library': return <LibraryPage />;
+      case 'about':   return <AboutPage />;
+      default:        return <HomePage onNav={onNav} />;
+    }
+  };
+
+  return (
+    <div className={`page-shell${tweaksOn ? ' tweaks-panel-open' : ''}`}>
+      <NavBar
+        currentPage={page}
+        onNav={onNav}
+        theme={theme}
+        onThemeToggle={() => setTheme(t => t === 'parchment' ? 'ink' : 'parchment')}
+      />
+      <div className="page-stack" key={transitionKey}>
+        {renderPage()}
+      </div>
+      <Footer onNav={onNav} />
+      <TweaksPanel
+        visible={tweaksOn}
+        theme={theme}
+        onTheme={setTheme}
+        motion={motion}
+        onMotion={setMotion}
+      />
+      <button className="tweaks-toggle" onClick={() => setTweaksOn(v => !v)} aria-label="Toggle tweaks panel">
+        <Icon name="sliders" size={14} />
+        Tweaks
+      </button>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
